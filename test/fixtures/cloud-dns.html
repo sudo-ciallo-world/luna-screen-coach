@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Nimbus Cloud Console · Synthetic Test Data</title>
+<!--
+  Synthetic multi-step cloud console for follow-mode acceptance. Fictional brand,
+  fictional zone (example.test) and documentation-range IP (203.0.113.10). It has a
+  sidebar, tabs, a modal, a custom dropdown and loading delays on purpose.
+  window.__oracle() is the fake model's ground truth: the next step and its rect.
+-->
+<style>
+  :root { --side: #1d2433; --accent: #2f6fde; --line: #dfe3ea; --muted: #6b7486; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; font: 15px/1.4 "Segoe UI", system-ui, sans-serif; color: #1f2633; }
+  body { display: grid; grid-template-columns: 34% 230px 1fr; background: #f4f6f9; overflow: hidden; }
+  /* The coach panel sits at the top-left of the leftmost screen in acceptance runs;
+     this empty band keeps the console out from under it. */
+  .coach-gutter { background: repeating-linear-gradient(135deg, #eceff4 0 14px, #e6e9ef 14px 28px); }
+  .coach-gutter span { display: block; margin: 760px 0 0 28px; color: #9aa1ae; font-size: 13px; }
+  nav { background: var(--side); color: #c9d1e1; padding: 22px 0; }
+  nav .brand { color: #fff; font-weight: 700; font-size: 17px; padding: 0 22px 18px; border-bottom: 1px solid #2c3548; }
+  nav .zone { padding: 14px 22px; font-size: 13px; color: #8f9ab0; }
+  nav button { display: block; width: 100%; text-align: left; background: none; border: 0; color: inherit;
+    font: inherit; padding: 12px 22px; cursor: pointer; }
+  nav button.active { background: #2b3550; color: #fff; box-shadow: inset 3px 0 0 #6ea0ff; }
+  main { position: relative; padding: 30px 40px; overflow: hidden; }
+  h1 { margin: 0 0 6px; font-size: 26px; }
+  .sub { color: var(--muted); margin-bottom: 26px; }
+  .tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--line); margin-bottom: 22px; }
+  .tabs button { background: none; border: 0; font: inherit; padding: 12px 18px; cursor: pointer; color: var(--muted);
+    border-bottom: 3px solid transparent; }
+  .tabs button.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 22px; max-width: 980px; }
+  .toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+  .primary { background: var(--accent); color: #fff; border: 0; border-radius: 7px; padding: 11px 20px;
+    font: inherit; font-weight: 600; cursor: pointer; }
+  .primary[disabled] { background: #8fb0e8; cursor: progress; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 12px 10px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: 13px; }
+  tr.new td { background: #eaf7ee; }
+  .skeleton { height: 18px; margin: 14px 0; border-radius: 6px; background: linear-gradient(90deg, #e8ebf0, #f5f6f8, #e8ebf0);
+    background-size: 200% 100%; animation: shimmer 0.9s linear infinite; }
+  @keyframes shimmer { to { background-position: -200% 0; } }
+  .loading { display: flex; align-items: center; gap: 14px; color: var(--muted); font-size: 17px; margin-top: 140px; justify-content: center; }
+  .spinner { width: 34px; height: 34px; border-radius: 50%; border: 4px solid #d5dbe6; border-top-color: var(--accent);
+    animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .backdrop { position: fixed; inset: 0; background: rgba(20, 26, 40, 0.45); display: flex; align-items: flex-start; justify-content: center; padding-top: 150px; padding-left: 34%; }
+  .modal { background: #fff; width: 560px; border-radius: 12px; padding: 26px 28px; box-shadow: 0 20px 60px rgba(0,0,0,0.25); }
+  .modal h2 { margin: 0 0 18px; font-size: 20px; }
+  .field { margin-bottom: 16px; position: relative; }
+  .field label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; font-weight: 600; }
+  .field input, .select { width: 100%; height: 42px; border: 1px solid #c9d0db; border-radius: 7px; padding: 0 12px; font: inherit; background: #fff; }
+  .field input:focus { outline: 2px solid #9dbcf2; border-color: var(--accent); }
+  .select { display: flex; align-items: center; justify-content: space-between; cursor: pointer; }
+  .select.placeholder { color: #9aa1ae; }
+  .options { position: absolute; left: 0; right: 0; top: 70px; background: #fff; border: 1px solid #c9d0db; border-radius: 7px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.15); z-index: 3; }
+  .options div { padding: 10px 14px; cursor: pointer; }
+  .options div:hover { background: #eef3fd; }
+  .actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 22px; }
+  .ghost { background: none; border: 1px solid #c9d0db; border-radius: 7px; padding: 11px 18px; font: inherit; cursor: pointer; }
+  .toast { position: fixed; right: 40px; top: 30px; background: #1f7a3d; color: #fff; padding: 14px 22px; border-radius: 9px; font-weight: 600; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .stat { background: #f7f9fc; border: 1px solid var(--line); border-radius: 8px; padding: 16px; }
+  .stat b { display: block; font-size: 24px; margin-top: 6px; }
+  .banner { position: fixed; left: 0; right: 0; bottom: 0; text-align: center; font-size: 12px; color: #9aa1ae; padding: 6px; }
+</style>
+</head>
+<body>
+<div class="coach-gutter"><span>Coach panel area · synthetic test page</span></div>
+<nav>
+  <div class="brand">Nimbus Cloud</div>
+  <div class="zone">Zone: example.test</div>
+  <button data-nav="overview">Overview</button>
+  <button data-nav="dns">DNS</button>
+  <button data-nav="ssl">SSL/TLS</button>
+  <button data-nav="firewall">Firewall</button>
+  <button data-nav="caching">Caching</button>
+</nav>
+<main id="main"></main>
+<div class="banner">Nimbus Cloud Console · synthetic test data · not a real service</div>
+<script>
+"use strict";
+const TARGET = { type: "A", name: "www", content: "203.0.113.10" };
+const timing = { dns: 1200, records: 600, save: 1500 };
+const state = {
+  view: "overview", loading: null, tab: "overview", modal: false, dropdown: false,
+  type: "", name: "", content: "", saving: false, saved: false,
+};
+const records = [
+  { type: "A", name: "example.test", content: "203.0.113.5", ttl: "Auto" },
+  { type: "CNAME", name: "mail", content: "mx.example.test", ttl: "Auto" },
+];
+const main = document.getElementById("main");
+const el = (tag, attrs = {}, ...children) => {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs)) {
+    if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+    else if (key === "class") node.className = value;
+    else node.setAttribute(key, value);
+  }
+  node.append(...children.flat());
+  return node;
+};
+
+function go(view) {
+  if (view === state.view && !state.loading) return;
+  state.view = view; state.modal = false; state.dropdown = false;
+  if (view === "dns") {
+    state.loading = "dns"; state.tab = "overview";
+    setTimeout(() => { state.loading = null; render(); }, timing.dns);
+  } else state.loading = null;
+  render();
+}
+function tab(name) {
+  if (name === state.tab) return;
+  state.tab = name;
+  if (name === "records") {
+    state.loading = "records";
+    setTimeout(() => { state.loading = null; render(); }, timing.records);
+  }
+  render();
+}
+function save() {
+  if (state.saving) return;
+  state.saving = true; render();
+  setTimeout(() => {
+    state.saving = false; state.modal = false; state.saved = true;
+    records.push({ type: state.type, name: state.name, content: state.content, ttl: "Auto", fresh: true });
+    render();
+  }, timing.save);
+}
+
+function render() {
+  for (const button of document.querySelectorAll("nav button")) {
+    button.classList.toggle("active", button.dataset.nav === state.view);
+  }
+  main.replaceChildren();
+  if (state.view !== "dns") {
+    main.append(el("h1", {}, state.view === "overview" ? "Overview" : state.view.toUpperCase()),
+      el("div", { class: "sub" }, "example.test · Free plan"),
+      el("div", { class: "card stats" },
+        el("div", { class: "stat" }, "Requests (24h)", el("b", {}, "12,480")),
+        el("div", { class: "stat" }, "Bandwidth", el("b", {}, "1.9 GB")),
+        el("div", { class: "stat" }, "Threats blocked", el("b", {}, "37"))));
+    return;
+  }
+  main.append(el("h1", {}, "DNS"), el("div", { class: "sub" }, "Manage DNS records for example.test"));
+  if (state.loading === "dns") {
+    main.append(el("div", { class: "loading" }, el("div", { class: "spinner" }), "Loading DNS…"));
+    return;
+  }
+  main.append(el("div", { class: "tabs" },
+    ...["overview", "records", "settings"].map(name => el("button", {
+      "data-tab": name, class: state.tab === name ? "active" : "", onclick: () => tab(name),
+    }, name[0].toUpperCase() + name.slice(1)))));
+  const card = el("div", { class: "card" });
+  main.append(card);
+  if (state.tab === "overview") {
+    card.append(el("div", { class: "stats" },
+      el("div", { class: "stat" }, "Records", el("b", {}, String(records.length))),
+      el("div", { class: "stat" }, "DNSSEC", el("b", {}, "Off")),
+      el("div", { class: "stat" }, "Nameservers", el("b", {}, "2"))));
+  } else if (state.tab === "settings") {
+    card.append(el("div", {}, "CNAME flattening: for apex only"), el("div", { class: "sub" }, "Multi-provider DNS: off"));
+  } else if (state.loading === "records") {
+    card.append(...Array.from({ length: 5 }, () => el("div", { class: "skeleton" })));
+  } else {
+    card.append(el("div", { class: "toolbar" }, el("b", {}, "DNS records"),
+      el("button", { class: "primary", id: "add-record", onclick: () => { state.modal = true; render(); } }, "Add record")));
+    card.append(el("table", {},
+      el("tr", {}, ...["Type", "Name", "Content", "TTL"].map(text => el("th", {}, text))),
+      ...records.map(record => el("tr", { class: record.fresh ? "new" : "" },
+        ...[record.type, record.name, record.content, record.ttl].map(text => el("td", {}, text))))));
+  }
+  if (state.saved) main.append(el("div", { class: "toast", id: "toast" }, "Record added: A www → 203.0.113.10"));
+  if (state.modal) renderModal();
+}
+
+function renderModal() {
+  const field = (id, label, value, key, placeholder) => el("div", { class: "field" },
+    el("label", { for: id }, label),
+    el("input", { id, value, placeholder, oninput: event => { state[key] = event.target.value; } }));
+  const select = el("div", { class: "select" + (state.type ? "" : " placeholder"), id: "type-select",
+    onclick: () => { state.dropdown = !state.dropdown; render(); } }, state.type || "Select type", el("span", {}, "▾"));
+  const typeField = el("div", { class: "field" }, el("label", {}, "Type"), select);
+  if (state.dropdown) {
+    typeField.append(el("div", { class: "options", id: "type-options" },
+      ...["A", "AAAA", "CNAME", "MX", "TXT"].map(type => el("div", { "data-option": type,
+        onclick: event => { event.stopPropagation(); state.type = type; state.dropdown = false; render(); } }, type))));
+  }
+  const saveButton = el("button", { class: "primary", id: "save-record", onclick: save }, state.saving ? "Saving…" : "Save");
+  if (state.saving) saveButton.setAttribute("disabled", "");
+  document.body.append(el("div", { class: "backdrop", id: "backdrop" },
+    el("div", { class: "modal" }, el("h2", {}, "Add DNS record"), typeField,
+      field("record-name", "Name", state.name, "name", "@ or subdomain"),
+      field("record-content", "IPv4 address", state.content, "content", "e.g. 192.0.2.1"),
+      el("div", { class: "actions" },
+        el("button", { class: "ghost", onclick: () => { state.modal = false; render(); } }, "Cancel"), saveButton))));
+}
+const originalRender = render;
+render = function () {
+  document.getElementById("backdrop")?.remove();
+  originalRender();
+};
+for (const button of document.querySelectorAll("nav button")) button.addEventListener("click", () => go(button.dataset.nav));
+render();
+
+// ---- Test hooks (synthetic page only) ----
+function rectOf(selector) {
+  const node = document.querySelector(selector);
+  if (!node) return null;
+  const r = node.getBoundingClientRect();
+  return { x: r.x / innerWidth * 1000, y: r.y / innerHeight * 1000,
+    width: r.width / innerWidth * 1000, height: r.height / innerHeight * 1000,
+    cx: r.x + r.width / 2, cy: r.y + r.height / 2 };
+}
+window.__state = () => JSON.parse(JSON.stringify(state));
+window.__rect = rectOf;
+// Ground truth for the fake model: what a perfect coach would say next.
+window.__oracle = () => {
+  if (state.loading || state.saving) return { answer: "等页面加载", label: null, selector: null };
+  if (state.saved) return { answer: "完成了：A 记录 www → 203.0.113.10 已添加并出现在列表里。", label: null, selector: null, done: true };
+  const step = (answer, label, selector) => ({ answer, label, selector, rect: rectOf(selector) });
+  if (state.view !== "dns") return step("点左侧的「DNS」。", "DNS", 'nav button[data-nav="dns"]');
+  if (state.tab !== "records") return step("点「Records」标签。", "Records", '[data-tab="records"]');
+  if (!state.modal) return step("点「Add record」。", "Add record", "#add-record");
+  if (state.type !== TARGET.type) {
+    return state.dropdown ? step("在列表里选「A」。", "A", '[data-option="A"]')
+      : step("点「Type」下拉框。", "Type", "#type-select");
+  }
+  if (state.name !== TARGET.name) return step("点「Name」输入框，输入 www。", "Name", "#record-name");
+  if (state.content !== TARGET.content) return step("点「IPv4 address」输入框，输入 203.0.113.10。", "IPv4 address", "#record-content");
+  return step("点「Save」保存。", "Save", "#save-record");
+};
+// Typing without touching the real keyboard: set the focused field like a user would.
+window.__type = text => {
+  const input = document.activeElement;
+  if (!input || input.tagName !== "INPUT") return false;
+  input.value = text;
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  return true;
+};
+</script>
+</body>
+</html>

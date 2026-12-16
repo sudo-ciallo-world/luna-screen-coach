@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>AI Screen Coach</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <!--
+      THESIS: AI Screen Coach is a live margin note beside the user's real work, not an admin dashboard or a generic chat page.
+      OWN-WORLD: Pale blue paper, ink-blue type, mint state, apricot warning, thin graphite borders, and compact editorial labels.
+      STORY: Confirm the capture state, choose a coaching cadence, state the task, then receive one visible next step without losing the foreground app.
+      FIRST VIEWPORT: A narrow custom titlebar, asymmetric mode rail and task field, a dominant conversation sheet, and one grounded composer with Analyze and Send actions.
+      FORM: Compact operating companion; grounded direction candidate 3, seed key 31c0a7e5.
+      FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
+    -->
+    <main class="app-shell">
+      <header class="titlebar">
+        <div class="brand-lockup">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" role="img">
+              <path d="M15.8 3.7a8.7 8.7 0 1 0 4.5 14.7 7.1 7.1 0 0 1-4.5-14.7Z" />
+              <path d="m16.8 7 .5 1.2 1.3.5-1.3.5-.5 1.3-.5-1.3-1.2-.5 1.2-.5.5-1.2Z" />
+            </svg>
+          </span>
+          <div>
+            <h1>AI Screen Coach</h1>
+            <div class="health-line">
+              <span id="health-dot" class="health-dot" aria-hidden="true"></span>
+              <span id="health-label">正在连接屏幕</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="window-actions">
+          <button
+            id="pin-button"
+            class="icon-button is-active"
+            type="button"
+            aria-label="取消置顶"
+            title="窗口置顶"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m14.5 4.5 5 5-2.8 1.1-3.8 3.8-.2 4.1-1.3 1.3-3.2-5-4-3.2 1.3-1.3 4.1-.2 3.8-3.8 1.1-2.8Z" />
+            </svg>
+          </button>
+          <button
+            id="rings-button"
+            class="icon-button rings-toggle is-active"
+            type="button"
+            aria-label="隐藏红圈"
+            aria-pressed="true"
+            title="显示/隐藏指导红圈"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="7.6" />
+              <circle cx="12" cy="12" r="2.5" />
+            </svg>
+            <span id="rings-label">红圈开</span>
+          </button>
+          <button
+            id="minimize-button"
+            class="icon-button"
+            type="button"
+            aria-label="最小化"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M6 12h12" />
+            </svg>
+          </button>
+          <button
+            id="close-button"
+            class="icon-button close-button"
+            type="button"
+            aria-label="关闭"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m7 7 10 10M17 7 7 17" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <section class="control-deck" aria-label="教练设置">
+        <div class="mode-row">
+          <div class="mode-switch" role="group" aria-label="指导模式">
+            <button
+              class="mode-button is-active"
+              data-mode="on-demand"
+              type="button"
+              aria-pressed="true"
+            >
+              按需
+            </button>
+            <button
+              class="mode-button"
+              data-mode="continuous"
+              type="button"
+              aria-pressed="false"
+            >
+              持续指导
+            </button>
+            <button
+              class="mode-button"
+              data-mode="follow"
+              type="button"
+              aria-pressed="false"
+              title="说一次目标，之后每点一步自动给下一步（只读点击位置）"
+            >
+              跟步
+            </button>
+          </div>
+          <span id="mode-detail" class="mode-detail">只在你发问时调用</span>
+        </div>
+
+        <div class="session-row">
+          <label>
+            <span>会话</span>
+            <select id="session-select" aria-label="对话历史"></select>
+          </label>
+          <button id="new-session-button" type="button">新会话</button>
+        </div>
+
+        <div class="model-row">
+          <label>
+            <span>模型</span>
+            <select id="model-select" aria-label="模型"></select>
+          </label>
+          <label>
+            <span>Effort</span>
+            <select id="effort-select" aria-label="推理强度"></select>
+          </label>
+          <button
+            id="manage-models-button"
+            class="manage-models-button"
+            type="button"
+            title="管理模型 (添加/删除)"
+            aria-label="管理模型"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="capture-row">
+          <label><span>任务</span><select id="analysis-mode-select" aria-label="分析任务">
+            <option value="full">综合指导</option>
+            <option value="locate">屏幕定位</option>
+          </select></label>
+          <label><span>截图</span><select id="screen-selection-select" aria-label="截图范围">
+            <option value="all">全部屏幕</option>
+            <option value="cursor">鼠标所在屏</option>
+          </select></label>
+        </div>
+
+        <label class="goal-field" for="goal-input">
+          <span>当前目标</span>
+          <input
+            id="goal-input"
+            type="text"
+            autocomplete="off"
+            spellcheck="false"
+            aria-label="当前指导目标"
+          />
+        </label>
+        <details class="research-panel">
+          <summary>对话自动联网 · 可手动补充资料</summary>
+          <label for="research-query">只填公开软件名、版本和设置名；不发送截图或聊天历史</label>
+          <div class="session-row">
+            <input id="research-query" aria-label="公开资料查询" placeholder="Sub2API 渠道 池模式 官方文档" maxlength="240" />
+            <button id="research-button" type="button">联网查证</button>
+          </div>
+          <div id="research-status" role="status">尚未联网查证</div>
+        </details>
+      </section>
+
+      <section id="conversation" class="conversation" aria-live="polite">
+        <article class="message assistant-message intro-message">
+          <div class="message-heading">
+            <span>Coach</span>
+            <span>只读屏幕教练</span>
+          </div>
+          <p>
+            我不会控制鼠标、键盘或窗口。告诉我你准备做什么，或者直接分析当前屏幕。
+          </p>
+        </article>
+      </section>
+
+      <footer class="composer-zone">
+        <div id="toast" class="toast" role="status" aria-live="polite"></div>
+        <div class="composer">
+          <textarea
+            id="message-input"
+            rows="1"
+            maxlength="1000"
+            placeholder="告诉 AI Coach 你准备做什么…"
+            aria-label="发送给 AI Screen Coach 的消息"
+          ></textarea>
+          <div class="composer-actions">
+            <button
+              id="mic-button"
+              class="mic-action"
+              type="button"
+              aria-label="开始说话"
+              title="开始说话"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="8" y="3" width="8" height="12" rx="4" />
+                <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M9 21h6" />
+              </svg>
+            </button>
+            <button id="analyze-button" class="secondary-action" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+              分析屏幕
+            </button>
+            <button id="send-button" class="send-button" type="button">
+              <span>发送</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m5 12 13-7-4.5 14-2.2-5.3L5 12Z" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="footer-meta">
+          <button
+            id="tts-rate-button"
+            class="tts-rate-button"
+            type="button"
+            aria-label="调整豆包语速"
+            title="点击切换豆包语速"
+          >
+            语速 1.0×
+          </button>
+          <span id="model-label">gemini-3.8-flash-high · high</span>
+        </div>
+      </footer>
+
+      <!-- 模型管理与配置弹窗 -->
+      <div id="model-modal" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-label="模型管理">
+        <div class="modal-card">
+          <div class="modal-header">
+            <h2>模型管理与配置</h2>
+            <button id="close-model-modal" class="icon-button close-modal-btn" type="button" aria-label="关闭">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m7 7 10 10M17 7 7 17" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="modal-body">
+            <div class="modal-section-title">已配置模型</div>
+            <div id="modal-model-list" class="modal-model-list"></div>
+
+            <div class="modal-divider"></div>
+
+            <div class="modal-section-title">添加新模型</div>
+            <form id="add-model-form" class="add-model-form">
+              <div class="modal-field">
+                <label for="new-model-provider">接入服务</label>
+                <select id="new-model-provider">
+                  <option value="sub2api">Sub2API (本地 8080)</option>
+                  <option value="cpa">CPA (本地 49153)</option>
+                </select>
+              </div>
+
+              <div class="modal-field">
+                <label for="new-model-upstream-select">从所选服务返回的列表中选择模型</label>
+                <div class="upstream-select-row">
+                  <select id="new-model-upstream-select"></select>
+                  <button id="refresh-upstream-btn" class="mini-btn" type="button" title="刷新上游模型">刷新</button>
+                </div>
+                <div id="upstream-source-status" class="modal-model-sub" role="status"></div>
+              </div>
+
+              <div class="modal-field">
+                <label for="new-model-custom-id">或手动输入模型 ID</label>
+                <input id="new-model-custom-id" type="text" placeholder="留空则使用上方选中的模型 ID" autocomplete="off" spellcheck="false" />
+              </div>
+
+              <div class="modal-field">
+                <label for="new-model-label">显示名称</label>
+                <input id="new-model-label" type="text" placeholder="如 Luna Max" required autocomplete="off" spellcheck="false" />
+              </div>
+
+              <div class="modal-field">
+                <label for="new-model-effort">默认 Effort</label>
+                <select id="new-model-effort">
+                  <option value="none">none (无思考/轻量)</option>
+                  <option value="low">low</option>
+                  <option value="medium">medium</option>
+                  <option value="high">high</option>
+                  <option value="xhigh">xhigh</option>
+                  <option value="max">max</option>
+                </select>
+              </div>
+
+              <button id="add-model-submit" class="submit-add-btn" type="submit">添加此模型</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <script src="./i18n-en.js"></script>
+    <script src="./renderer.js"></script>
+  </body>
+</html>

@@ -1,0 +1,63 @@
+:root {
+  color-scheme: light;
+  font-family:
+    "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+  pointer-events: none;
+}
+
+#target-layer {
+  position: absolute;
+  inset: 0;
+}
+
+/* The outline hugs the reported control rectangle. The border is drawn inside
+   the box and only the 2px white halo extends beyond it, so a small checkbox is
+   never ringed as if it were the whole row. */
+.target-ring {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid #ff2d2d;
+  border-radius: 6px;
+  box-shadow:
+    0 0 0 2px rgba(255, 255, 255, 0.92),
+    0 0 14px 4px rgba(255, 45, 45, 0.4);
+  animation: target-pulse 900ms ease-in-out infinite alternate;
+}
+
+.target-label {
+  position: absolute;
+  padding: 6px 10px;
+  border: 2px solid #fff;
+  border-radius: 999px;
+  color: #fff;
+  background: #e32636;
+  box-shadow: 0 5px 16px rgba(110, 10, 20, 0.32);
+  font-size: 13px;
+  font-weight: 750;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+/* Only the glow pulses; the geometry stays still so the ring keeps pointing at
+   the exact same pixels. */
+@keyframes target-pulse {
+  from {
+    box-shadow:
+      0 0 0 2px rgba(255, 255, 255, 0.86),
+      0 0 10px 3px rgba(255, 45, 45, 0.32);
+  }
+  to {
+    box-shadow:
+      0 0 0 2px rgba(255, 255, 255, 1),
+      0 0 18px 6px rgba(255, 45, 45, 0.5);
+  }
+}

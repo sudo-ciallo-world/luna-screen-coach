@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Demo recorder</title>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <filter id="fix" color-interpolation-filters="sRGB">
+    <feColorMatrix id="fix-matrix" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 1 0" />
+  </filter>
+</svg>
+<script>
+// Records one display for the demo video (test-only, hidden window, see test/record-demo.mjs).
+// The desktop stream is cropped and scaled onto a 1920x1080 canvas; a simulated cursor,
+// click ripples and captions are drawn on the canvas only. Nothing here is visible to
+// the coach or the model: they capture the real screen, which has none of this.
+const fs = require("fs");
+const W = 1920, H = 1080, TOP = 56;
+// Where the captured screen goes: below a title bar, same aspect as the crop.
+let area = { x: 0, y: TOP, w: W, h: H - TOP };
+const canvas = document.createElement("canvas");
+canvas.width = W; canvas.height = H;
+const ctx = canvas.getContext("2d");
+let video = null, stream = null, recorder = null, out = null, crop = null, dip = null;
+let caption = "", badge = "", thinkingSince = null, lastThinkMs = null;
+const cursor = { x: W * 0.4, y: H * 0.5, fromX: 0, fromY: 0, toX: W * 0.4, toY: H * 0.5, t0: 0, dur: 0, visible: false };
+const ripples = [];
+let pending = Promise.resolve();
+let mimeType = "";
+
+function map(x, y) {
+  // Display-relative DIP -> canvas pixels.
+  return { x: area.x + (x - crop.x) / crop.w * area.w, y: area.y + (y - crop.y) / crop.h * area.h };
+}
+
+window.__start = async ({ sourceId, displaySize, cropDip, file, fps = 30, calibrate }) => {
+  dip = displaySize; crop = cropDip; out = file;
+  const aw = Math.round((H - TOP) * crop.w / crop.h);
+  area = { x: Math.round((W - aw) / 2), y: TOP, w: aw, h: H - TOP };
+  stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: {
+    chromeMediaSource: "desktop", chromeMediaSourceId: sourceId,
+    maxWidth: 4096, maxHeight: 4096, maxFrameRate: fps } } });
+  video = document.createElement("video");
+  video.muted = true; video.srcObject = stream; await video.play();
+  await new Promise(resolve => video.readyState >= 2 ? resolve() : (video.onloadeddata = resolve));
+  const candidates = ["video/mp4;codecs=avc1.640028", "video/mp4;codecs=avc1", "video/mp4",
+    "video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"];
+  const gains = calibrate ? await calibrateColors(calibrate) : null;
+  mimeType = candidates.find(type => MediaRecorder.isTypeSupported(type)) || "";
+  fs.writeFileSync(out, Buffer.alloc(0));
+  const canvasStream = canvas.captureStream(fps);
+  recorder = new MediaRecorder(canvasStream, { mimeType, videoBitsPerSecond: 8_000_000 });
+  recorder.ondataavailable = event => {
+    if (!event.data?.size) return;
+    pending = pending.then(async () => fs.appendFileSync(out, Buffer.from(await event.data.arrayBuffer())));
+  };
+  setInterval(draw, 1000 / fps);
+  draw();
+  recorder.start(1000);
+  return { mimeType, videoWidth: video.videoWidth, videoHeight: video.videoHeight, gains };
+};
+
+window.__stop = () => new Promise(resolve => {
+  recorder.onstop = () => pending.then(() => {
+    stream.getTracks().forEach(track => track.stop());
+    resolve({ mimeType, bytes: fs.statSync(out).size });
+  });
+  recorder.stop();
+});
+
+window.__snap = file => {
+  draw();
+  fs.writeFileSync(file, Buffer.from(canvas.toDataURL("image/png").split(",")[1], "base64"));
+  return true;
+};
+window.__caption = text => { caption = text || ""; };
+window.__badge = text => { badge = text || ""; };
+window.__thinking = on => {
+  if (on && thinkingSince == null) thinkingSince = performance.now();
+  if (!on && thinkingSince != null) { lastThinkMs = performance.now() - thinkingSince; thinkingSince = null; }
+};
+window.__cursorShow = visible => { cursor.visible = visible; };
+window.__cursorTo = (x, y, durationMs) => {
+  const target = map(x, y);
+  const now = performance.now();
+  const current = cursorPos(now);
+  Object.assign(cursor, { fromX: current.x, fromY: current.y, toX: target.x, toY: target.y, t0: now,
+    dur: Math.max(1, durationMs), visible: true });
+};
+window.__click = () => { const p = cursorPos(performance.now()); ripples.push({ x: p.x, y: p.y, t0: performance.now() }); };
+
+// The capture of this display comes back with a warm colour cast (a night-light style
+// filter). A spot whose true colour is known gives per-channel gains to undo it.
+// The first frames of a fresh desktop stream can still be black: a reading far from the
+// known colour is not a colour cast, so look again and never apply an implausible gain.
+async function calibrateColors(spot) {
+  let reading = null;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    reading = measure(spot);
+    if (reading.seen.every((value, i) => value >= spot.rgb[i] * 0.7)) break;
+    await new Promise(resolve => setTimeout(resolve, 200));
+  }
+  const gains = reading.seen.map((value, i) => spot.rgb[i] / Math.max(1, value));
+  const plausible = gains.every(gain => gain >= 0.97 && gain <= 1.4);
+  if (plausible && gains.some(gain => gain > 1.01)) {
+    document.getElementById("fix-matrix").setAttribute("values",
+      `${gains[0]} 0 0 0 0  0 ${gains[1]} 0 0 0  0 0 ${gains[2]} 0 0  0 0 0 1 0`);
+    filterOn = true;
+  }
+  return { seen: reading.seen.map(Math.round), gains: gains.map(gain => Number(gain.toFixed(3))), applied: filterOn };
+}
+
+function measure({ x, y }) {
+  const probe = document.createElement("canvas");
+  probe.width = video.videoWidth; probe.height = video.videoHeight;
+  const pctx = probe.getContext("2d", { willReadFrequently: true });
+  pctx.drawImage(video, 0, 0);
+  const sx = video.videoWidth / dip.width, sy = video.videoHeight / dip.height;
+  const data = pctx.getImageData(Math.round(x * sx) - 4, Math.round(y * sy) - 4, 9, 9).data;
+  const sum = [0, 0, 0];
+  for (let i = 0; i < data.length; i += 4) { sum[0] += data[i]; sum[1] += data[i + 1]; sum[2] += data[i + 2]; }
+  return { seen: sum.map(value => value / (data.length / 4)) };
+}
+let filterOn = false;
+
+function cursorPos(now) {
+  const t = Math.min(1, (now - cursor.t0) / cursor.dur);
+  const e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+  return { x: cursor.fromX + (cursor.toX - cursor.fromX) * e, y: cursor.fromY + (cursor.toY - cursor.fromY) * e };
+}
+
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+
+function draw() {
+  if (!video) return;
+  const sx = video.videoWidth / dip.width, sy = video.videoHeight / dip.height;
+  ctx.fillStyle = "#0f172a"; ctx.fillRect(0, 0, W, H);
+  ctx.filter = filterOn ? "url(#fix)" : "none";
+  ctx.drawImage(video, crop.x * sx, crop.y * sy, crop.w * sx, crop.h * sy, area.x, area.y, area.w, area.h);
+  ctx.filter = "none";
+  const now = performance.now();
+
+  for (let i = ripples.length - 1; i >= 0; i--) {
+    const age = (now - ripples[i].t0) / 600;
+    if (age > 1) { ripples.splice(i, 1); continue; }
+    ctx.strokeStyle = `rgba(37, 99, 235, ${1 - age})`;
+    ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(ripples[i].x, ripples[i].y, 8 + age * 30, 0, Math.PI * 2); ctx.stroke();
+  }
+  if (cursor.visible) {
+    const p = cursorPos(now);
+    ctx.save(); ctx.translate(p.x, p.y); ctx.scale(1.25, 1.25);
+    ctx.beginPath();
+    ctx.moveTo(0, 0); ctx.lineTo(0, 22); ctx.lineTo(5.5, 17); ctx.lineTo(9.5, 26); ctx.lineTo(13, 24.5);
+    ctx.lineTo(9, 15.5); ctx.lineTo(16, 15.5); ctx.closePath();
+    ctx.fillStyle = "#111"; ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.restore();
+  }
+
+  ctx.font = "700 24px 'Segoe UI', Arial, sans-serif";
+  ctx.fillStyle = "#fff"; ctx.fillText("AI Screen Coach", area.x + 4, 37);
+  if (badge) {
+    ctx.font = "500 19px 'Segoe UI', Arial, sans-serif";
+    ctx.fillStyle = "#cbd5e1"; ctx.fillText(badge, area.x + 214, 36);
+  }
+  let think = "";
+  if (thinkingSince != null) think = `Coach is thinking… ${((now - thinkingSince) / 1000).toFixed(1)} s`;
+  else if (lastThinkMs != null) think = `Last model call: ${(lastThinkMs / 1000).toFixed(1)} s`;
+  if (think) {
+    ctx.font = "600 21px 'Segoe UI', Arial, sans-serif";
+    const w = ctx.measureText(think).width + 28;
+    const right = area.x + area.w;
+    ctx.fillStyle = thinkingSince != null ? "#b45309" : "#334155";
+    roundRect(right - w, 9, w, 38, 10); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.fillText(think, right - w + 14, 35);
+  }
+  if (caption) {
+    ctx.font = "500 30px 'Segoe UI', Arial, sans-serif";
+    const w = Math.min(W - 80, ctx.measureText(caption).width + 48);
+    ctx.fillStyle = "rgba(17, 24, 39, 0.86)"; roundRect((W - w) / 2, H - 112, w, 60, 14); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.fillText(caption, W / 2, H - 71, W - 120);
+    ctx.textAlign = "left";
+  }
+}
+</script>
+</body>
+</html>

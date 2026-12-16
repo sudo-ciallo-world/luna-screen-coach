@@ -1,0 +1,68 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Coach follow sampler</title>
+<!--
+  Hidden helper for follow mode only: keeps one live, low-rate stream of the
+  guided screen and hands out 96px grey samples in a few milliseconds, instead of
+  a ~0.9 s desktopCapturer snapshot of every display per check. Nothing is
+  stored or sent anywhere; the stream stops when follow mode is switched off.
+-->
+<body>
+<script>
+let current = null;
+let opening = null;
+
+function openStream(sourceId) {
+  if (current?.sourceId === sourceId && current.track.readyState === "live") return Promise.resolve(current);
+  if (opening?.sourceId === sourceId) return opening.promise;
+  const promise = startStream(sourceId).finally(() => { if (opening?.promise === promise) opening = null; });
+  opening = { sourceId, promise };
+  return promise;
+}
+
+async function startStream(sourceId) {
+  closeStream();
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: {
+    chromeMediaSource: "desktop", chromeMediaSourceId: sourceId, maxWidth: 1440, maxHeight: 1440, maxFrameRate: 15 } } });
+  const video = document.createElement("video");
+  video.muted = true;
+  video.srcObject = stream;
+  video.play().catch(() => {});
+  await new Promise(resolve => {
+    if (video.readyState >= 2) return resolve();
+    video.onloadeddata = resolve;
+    setTimeout(resolve, 4000);
+  });
+  if (video.readyState < 2) {
+    stream.getTracks().forEach(track => track.stop());
+    throw new Error("屏幕流没有画面");
+  }
+  current = { sourceId, stream, video, track: stream.getVideoTracks()[0], canvas: null, context: null };
+  return current;
+}
+
+function closeStream() {
+  current?.stream.getTracks().forEach(track => track.stop());
+  current = null;
+}
+
+window.sampleScreen = async (sourceId, width, height) => {
+  const state = await openStream(sourceId);
+  // A paused element would keep handing out one old picture; never allow that.
+  if (state.video.paused) await state.video.play().catch(() => {});
+  if (!state.canvas || state.canvas.width !== width || state.canvas.height !== height) {
+    state.canvas = new OffscreenCanvas(width, height);
+    state.context = state.canvas.getContext("2d", { willReadFrequently: true });
+  }
+  state.context.drawImage(state.video, 0, 0, width, height);
+  const data = state.context.getImageData(0, 0, width, height).data;
+  const sample = new Array(width * height);
+  for (let offset = 0, index = 0; offset < data.length; offset += 4, index += 1) {
+    sample[index] = Math.round((data[offset] + data[offset + 1] + data[offset + 2]) / 3);
+  }
+  return { sample, mediaTime: state.video.currentTime, paused: state.video.paused,
+    width: state.video.videoWidth, height: state.video.videoHeight };
+};
+window.closeScreen = closeStream;
+</script>
+</body>

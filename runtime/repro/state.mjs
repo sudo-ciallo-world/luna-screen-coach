@@ -1,0 +1,13 @@
+const port = process.argv[2] || "9600";
+const list = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+const panel = list.find(t => t.type === "page" && t.url.endsWith("index.html"));
+const ws = new WebSocket(panel.webSocketDebuggerUrl);
+let id = 0; const pend = new Map();
+ws.onmessage = e => { const m = JSON.parse(e.data); if (pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } };
+await new Promise(r => ws.onopen = r);
+const send = (method, params={}) => new Promise((res, rej) => { const i = ++id; pend.set(i, m => m.error ? rej(new Error(JSON.stringify(m.error))) : res(m.result)); ws.send(JSON.stringify({id:i,method,params})); });
+const evalJs = async e => { const r = await send("Runtime.evaluate", { expression: e, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0,400)); return r.result.value; };
+const conv = await evalJs("window.aiScreenCoach.getConversation()");
+console.log(JSON.stringify(conv, null, 1).slice(0, 3000));
+console.log("=== last innerText ===");
+console.log((await evalJs("document.body.innerText")).slice(-900));

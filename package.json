@@ -1,0 +1,19 @@
+{
+  "name": "ai-screen-coach",
+  "version": "0.6.0",
+  "private": true,
+  "type": "module",
+  "main": "main.mjs",
+  "scripts": {
+    "start": "electron .",
+    "check": "node --check main.mjs && node --check coach-window.mjs && node --check coach-core.mjs && node --check coach-service.mjs && node --check coach-follow.mjs && node --check coach-research.mjs && node --check doubao-speech.mjs && node --check preload.cjs && node --check renderer.js && node --check overlay-preload.cjs && node --check overlay-renderer.js",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "electron": "44.1.0"
+  },
+  "dependencies": {
+    "uiohook-napi": "1.5.5",
+    "ws": "^8.18.3"
+  }
+}

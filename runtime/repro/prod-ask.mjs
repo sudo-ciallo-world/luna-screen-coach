@@ -1,0 +1,18 @@
+import { execFileSync } from "node:child_process";
+const port = process.argv[2] || "9600";
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const list = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+const panel = list.find(t => t.type === "page" && t.url.endsWith("index.html"));
+if (!panel) throw new Error("panel not found " + JSON.stringify(list.map(t=>t.url)));
+const ws = new WebSocket(panel.webSocketDebuggerUrl);
+let id = 0; const pend = new Map();
+ws.onmessage = e => { const m = JSON.parse(e.data); if (pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } };
+await new Promise(r => ws.onopen = r);
+const send = (method, params={}) => new Promise((res, rej) => { const i = ++id; pend.set(i, m => m.error ? rej(new Error(JSON.stringify(m.error))) : res(m.result)); ws.send(JSON.stringify({id:i,method,params})); });
+const evalJs = async e => { const r = await send("Runtime.evaluate", { expression: e, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0,300)); return r.result.value; };
+console.log("sending real analysis request...");
+const t0 = Date.now();
+const res = await evalJs(`window.aiScreenCoach.ask(${JSON.stringify(process.argv[3] || "帮我找个分组按钮")})`);
+console.log("ask returned in", ((Date.now()-t0)/1000).toFixed(1)+"s:", JSON.stringify(res).slice(0,400));
+await sleep(2500);
+console.log("body has answer:", (await evalJs("document.body.innerText")).includes("选择分组"));

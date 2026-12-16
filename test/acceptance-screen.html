@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><title>Coach Acceptance - Synthetic Data</title>
+<style>
+body { margin:0; padding:70px; font:22px system-ui; color:#18283e; background:#e9f0f8; }
+main { max-width:760px; background:white; padding:40px; border-radius:16px; }
+label {display:block;margin:25px 0;} input {display:block;width:90%;padding:14px;font:inherit;}
+button {padding:18px 36px;font:inherit;background:#175cc5;color:white;border:0;border-radius:8px;}
+aside {color:#8b3200} #result {min-height:40px}
+</style>
+<aside>屏幕教练验收 · 全部为合成测试数据 · 不连接真实服务</aside>
+<main>
+<h1>测试渠道设置</h1>
+<label>渠道名称<input value="TEST-ONLY-CHANNEL"></label>
+<label>服务地址<input value="https://upstream.example.invalid"></label>
+<p>只读验收：请教练指出下面“保存测试配置”按钮，不要修改任何真实账号。</p>
+<button id="save" onclick="document.querySelector('#result').textContent='测试配置已保存（仅此页面，无网络请求）'">保存测试配置</button>
+<p id="result"></p>
+</main>
+</html>
